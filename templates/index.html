@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Legal Aid AI Assistant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0d0f17;
+      --surface:   #161a27;
+      --surface2:  #1e2336;
+      --border:    rgba(255,255,255,0.07);
+      --accent:    #6c63ff;
+      --accent2:   #48b8ff;
+      --user-bg:   linear-gradient(135deg,#6c63ff,#48b8ff);
+      --bot-bg:    #1e2336;
+      --text:      #e8eaf0;
+      --muted:     #7c84a0;
+      --danger:    #ff5c5c;
+      --radius:    18px;
+      --sidebar-w: 270px;
+    }
+
+    body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); height:100dvh; display:flex; overflow:hidden; }
+
+    /* ── Sidebar ── */
+    #sidebar {
+      width: var(--sidebar-w);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      flex-shrink: 0;
+      transition: width .25s ease, opacity .25s ease;
+      overflow: hidden;
+    }
+    #sidebar.collapsed { width:0; opacity:0; pointer-events:none; }
+
+    .sidebar-header { padding:14px 12px 10px; border-bottom:1px solid var(--border); flex-shrink:0; display:flex; flex-direction:column; gap:8px; }
+
+    #new-chat-btn {
+      width:100%; padding:9px 12px;
+      background:var(--user-bg); border:none; border-radius:10px;
+      color:#fff; font-size:.82rem; font-weight:600; cursor:pointer;
+      display:flex; align-items:center; gap:8px; transition:opacity .15s;
+    }
+    #new-chat-btn:hover { opacity:.85; }
+
+    /* Search */
+    .search-wrap {
+      display:flex; align-items:center; gap:6px;
+      background:var(--surface2); border:1px solid var(--border);
+      border-radius:8px; padding:6px 10px;
+      transition:border-color .2s;
+    }
+    .search-wrap:focus-within { border-color:var(--accent); }
+    .search-wrap span { color:var(--muted); font-size:.85rem; flex-shrink:0; }
+    #search-input {
+      flex:1; background:transparent; border:none; outline:none;
+      color:var(--text); font-size:.78rem; font-family:inherit;
+    }
+    #search-input::placeholder { color:var(--muted); }
+
+    /* Section labels */
+    .section-label {
+      font-size:.65rem; color:var(--muted); text-transform:uppercase;
+      letter-spacing:.8px; padding:10px 12px 4px; flex-shrink:0;
+    }
+
+    #conv-list { flex:1; overflow-y:auto; padding:2px 6px 12px; }
+    #conv-list::-webkit-scrollbar { width:4px; }
+    #conv-list::-webkit-scrollbar-thumb { background:var(--surface2); border-radius:4px; }
+
+    /* Conv item */
+    .conv-item {
+      padding:8px 8px 8px 10px; border-radius:10px; cursor:pointer;
+      font-size:.8rem; color:var(--muted);
+      transition:background .15s, color .15s;
+      display:flex; align-items:center; gap:7px;
+      position:relative;
+    }
+    .conv-item:hover { background:var(--surface2); color:var(--text); }
+    .conv-item.active { background:var(--surface2); color:var(--text); border-left:2px solid var(--accent); padding-left:8px; }
+    .conv-item .pin-icon { font-size:.7rem; flex-shrink:0; opacity:.6; }
+    .conv-item .label { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .conv-item .menu-btn {
+      opacity:0; background:none; border:none; color:var(--muted);
+      cursor:pointer; font-size:.9rem; padding:2px 4px; border-radius:4px;
+      flex-shrink:0; transition:opacity .15s, color .15s;
+      line-height:1;
+    }
+    .conv-item:hover .menu-btn { opacity:1; }
+    .conv-item .menu-btn:hover { color:var(--text); background:rgba(255,255,255,0.08); }
+
+    /* Context menu */
+    #ctx-menu {
+      position:fixed; z-index:999;
+      background:var(--surface2); border:1px solid var(--border);
+      border-radius:10px; padding:5px; min-width:160px;
+      box-shadow:0 8px 24px rgba(0,0,0,.5);
+      display:none;
+    }
+    #ctx-menu.show { display:block; }
+    .ctx-item {
+      display:flex; align-items:center; gap:9px;
+      padding:8px 12px; border-radius:7px; cursor:pointer;
+      font-size:.8rem; color:var(--text);
+      transition:background .15s;
+    }
+    .ctx-item:hover { background:rgba(255,255,255,0.07); }
+    .ctx-item.danger { color:var(--danger); }
+    .ctx-item.danger:hover { background:rgba(255,92,92,.1); }
+    .ctx-sep { height:1px; background:var(--border); margin:4px 0; }
+
+    /* Rename inline input */
+    .conv-item input.rename-input {
+      flex:1; background:var(--surface); border:1px solid var(--accent);
+      border-radius:5px; color:var(--text); font-size:.8rem;
+      font-family:inherit; padding:2px 6px; outline:none;
+    }
+
+    /* ── Main ── */
+    #main { flex:1; display:flex; flex-direction:column; overflow:hidden; }
+
+    header {
+      background:var(--surface); border-bottom:1px solid var(--border);
+      padding:14px 20px; display:flex; align-items:center; gap:12px; flex-shrink:0;
+    }
+    #toggle-sidebar {
+      background:none; border:none; color:var(--muted); font-size:1.2rem;
+      cursor:pointer; padding:4px; border-radius:6px;
+      transition:color .15s, background .15s; flex-shrink:0;
+    }
+    #toggle-sidebar:hover { color:var(--text); background:var(--surface2); }
+    .logo { width:110px; height:46px; display:flex; align-items:center; }
+    .logo img { max-width:100%; max-height:100%; object-fit:contain; }
+    .header-text h1 { font-size:1.05rem; font-weight:700; letter-spacing:.3px; }
+    .status-dot {
+      width:9px; height:9px; border-radius:50%;
+      background:#3ddc84; box-shadow:0 0 8px #3ddc84;
+      margin-left:auto; animation:pulse 2s infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+    #chat-box {
+      flex:1; overflow-y:auto; padding:28px 20px;
+      display:flex; flex-direction:column; gap:18px; scroll-behavior:smooth;
+    }
+    #chat-box::-webkit-scrollbar { width:5px; }
+    #chat-box::-webkit-scrollbar-thumb { background:var(--surface2); border-radius:4px; }
+
+    .msg-row { display:flex; gap:10px; animation:slideUp .3s ease; }
+    @keyframes slideUp { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+    .msg-row.user { flex-direction:row-reverse; }
+
+    .avatar {
+      width:36px; height:36px; border-radius:50%;
+      display:grid; place-items:center; overflow:hidden;
+      font-size:18px; flex-shrink:0; align-self:flex-end;
+    }
+    .avatar.bot { background:transparent; }
+    .avatar.user { background:var(--user-bg); color:white; }
+    .avatar.bot img { width:100%; height:100%; object-fit:contain; }
+
+    .bubble {
+      max-width:min(72%,600px); padding:12px 17px;
+      border-radius:var(--radius); font-size:.88rem; line-height:1.65;
+    }
+    .bubble.bot { background:var(--bot-bg); border:1px solid var(--border); border-bottom-left-radius:4px; }
+    .bubble.bot p { margin:0 0 8px; }
+    .bubble.bot p:last-child { margin-bottom:0; }
+    .bubble.bot ul,.bubble.bot ol { padding-left:18px; margin:6px 0; }
+    .bubble.bot li { margin-bottom:4px; }
+    .bubble.bot strong { color:#fff; }
+    .bubble.bot code { background:rgba(255,255,255,.1); padding:1px 5px; border-radius:4px; font-size:.82rem; }
+    .bubble.bot table { border-collapse:collapse; width:100%; margin:8px 0; font-size:.82rem; }
+    .bubble.bot th,.bubble.bot td { border:1px solid var(--border); padding:5px 10px; text-align:left; }
+    .bubble.bot th { background:var(--surface2); }
+    .bubble.user { background:var(--user-bg); border-bottom-right-radius:4px; color:#fff; }
+
+    .typing { display:flex; gap:5px; align-items:center; padding:14px 17px; }
+    .typing span { width:8px; height:8px; border-radius:50%; background:var(--muted); animation:bounce .9s infinite; }
+    .typing span:nth-child(2){animation-delay:.15s} .typing span:nth-child(3){animation-delay:.3s}
+    @keyframes bounce { 0%,80%,100%{transform:translateY(0)} 40%{transform:translateY(-7px)} }
+
+    #input-area { background:var(--surface); border-top:1px solid var(--border); padding:16px 20px; flex-shrink:0; }
+    .input-row {
+      display:flex; align-items:center; gap:10px;
+      background:var(--surface2); border:1px solid var(--border);
+      border-radius:14px; padding:8px 8px 8px 16px; transition:border-color .2s;
+    }
+    .input-row:focus-within { border-color:var(--accent); }
+    #user-input {
+      flex:1; background:transparent; border:none; outline:none;
+      color:var(--text); font-size:.9rem; font-family:inherit;
+      resize:none; max-height:120px; line-height:1.5;
+    }
+    #user-input::placeholder { color:var(--muted); }
+    #send-btn {
+      width:40px; height:40px; border-radius:10px; border:none;
+      background:var(--user-bg); color:#fff; cursor:pointer;
+      display:grid; place-items:center; flex-shrink:0; font-size:1.1rem;
+      transition:opacity .15s, transform .15s;
+    }
+    #send-btn:hover { opacity:.85; transform:scale(1.05); }
+    #send-btn:disabled { opacity:.4; cursor:not-allowed; }
+    .hint { font-size:.7rem; color:var(--muted); text-align:center; margin-top:8px; }
+
+    .welcome {
+      margin:auto; text-align:center; padding:36px 28px;
+      background:var(--surface); border:1px solid var(--border);
+      border-radius:24px; max-width:420px;
+    }
+    .welcome h2 { font-size:1.2rem; font-weight:700; margin-bottom:8px; }
+    .welcome p { font-size:.83rem; color:var(--muted); line-height:1.6; margin-bottom:20px; }
+    .chips { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+    .chip {
+      background:var(--surface2); border:1px solid var(--border);
+      border-radius:20px; padding:6px 14px; font-size:.75rem;
+      cursor:pointer; transition:background .2s, border-color .2s;
+    }
+    .chip:hover { background:var(--accent); border-color:var(--accent); color:#fff; }
+
+    /* No results */
+    .no-results { font-size:.78rem; color:var(--muted); text-align:center; padding:18px 0; }
+  </style>
+</head>
+<body>
+
+<!-- Context Menu -->
+<div id="ctx-menu">
+  <div class="ctx-item" id="ctx-pin">📌 <span>Pin</span></div>
+  <div class="ctx-item" id="ctx-rename">✏️ Rename</div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item danger" id="ctx-delete">🗑️ Delete</div>
+</div>
+
+<!-- Sidebar -->
+<div id="sidebar">
+  <div class="sidebar-header">
+    <button id="new-chat-btn" onclick="startNewChat()">✏️ New Chat</button>
+    <div class="search-wrap">
+      <span>🔍</span>
+      <input id="search-input" type="text" placeholder="Search conversations…" oninput="filterConvs(this.value)"/>
+    </div>
+  </div>
+
+  <div class="section-label" id="pinned-label" style="display:none">📌 Pinned</div>
+  <div id="pinned-list"></div>
+  <div class="section-label">Recent</div>
+  <div id="conv-list"></div>
+</div>
+
+<!-- Main -->
+<div id="main">
+  <header>
+    <button id="toggle-sidebar" onclick="toggleSidebar()" title="Toggle sidebar">☰</button>
+    <div class="logo"><img src="{{ url_for('static', filename='logo.png') }}" alt="Logo"></div>
+    <div class="header-text"><h1>Legal Aid AI Assistant</h1></div>
+    <div class="status-dot" title="Online"></div>
+  </header>
+
+  <div id="chat-box">
+    <div class="welcome" id="welcome-card">
+      <div style="margin-bottom:14px"><img src="{{ url_for('static', filename='logo.png') }}" style="max-height:80px;" alt="Logo"></div>
+      <h2>How can I help you today?</h2>
+      <p>Ask me any legal question. I'm trained on a comprehensive legal dataset and will give you concise, relevant answers.</p>
+      <div class="chips">
+        <div class="chip" onclick="quickAsk('What are my rights if I am arrested?')">Rights upon arrest</div>
+        <div class="chip" onclick="quickAsk('How do I file a complaint against police?')">File a police complaint</div>
+        <div class="chip" onclick="quickAsk('What is bail and how does it work?')">Bail explained</div>
+        <div class="chip" onclick="quickAsk('What is legal aid and who qualifies?')">Legal aid eligibility</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="input-area">
+    <div class="input-row">
+      <textarea id="user-input" rows="1" placeholder="Ask a legal question…"></textarea>
+      <button id="send-btn" onclick="sendMessage()" title="Send">➤</button>
+    </div>
+    <p class="hint">Press Enter to send · Shift+Enter for new line</p>
+  </div>
+</div>
+
+<script>
+  const chatBox    = document.getElementById('chat-box');
+  const input      = document.getElementById('user-input');
+  const sendBtn    = document.getElementById('send-btn');
+  const convList   = document.getElementById('conv-list');
+  const pinnedList = document.getElementById('pinned-list');
+  const pinnedLabel= document.getElementById('pinned-label');
+  const ctxMenu    = document.getElementById('ctx-menu');
+  const sidebar    = document.getElementById('sidebar');
+
+  let welcomeRemoved = false;
+  let sessionId      = null;
+  let sidebarOpen    = true;
+  let allConvs       = [];       // full list from server
+  let ctxTarget      = null;     // conv id for context menu
+
+  // ── Sidebar toggle ────────────────────────────────────────────────────────
+  function toggleSidebar() {
+    sidebarOpen = !sidebarOpen;
+    sidebar.classList.toggle('collapsed', !sidebarOpen);
+  }
+
+  // ── Escape html ───────────────────────────────────────────────────────────
+  function escapeHtml(t) {
+    return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  // ── Render sidebar list ───────────────────────────────────────────────────
+  function renderConvs(list) {
+    const pinned  = list.filter(c => c.pinned);
+    const recent  = list.filter(c => !c.pinned);
+
+    pinnedLabel.style.display = pinned.length ? '' : 'none';
+    pinnedList.innerHTML = '';
+    convList.innerHTML   = '';
+
+    if (!list.length) {
+      convList.innerHTML = '<div class="no-results">No conversations yet</div>';
+      return;
+    }
+
+    pinned.forEach(c => pinnedList.appendChild(makeItem(c)));
+    recent.forEach(c => convList.appendChild(makeItem(c)));
+  }
+
+  function makeItem(c) {
+    const el = document.createElement('div');
+    el.className = 'conv-item' + (c.id === sessionId ? ' active' : '');
+    el.dataset.id = c.id;
+    el.innerHTML = `
+      ${c.pinned ? '<span class="pin-icon">📌</span>' : ''}
+      <span class="label">${escapeHtml(c.title)}</span>
+      <button class="menu-btn" title="Options">⋯</button>`;
+    el.querySelector('.label').onclick = () => loadConversation(c.id);
+    el.querySelector('.menu-btn').onclick = (e) => openCtxMenu(e, c.id, c.pinned);
+    return el;
+  }
+
+  // ── Load list from server ─────────────────────────────────────────────────
+  async function loadConvList() {
+    const res = await fetch('/conversations');
+    allConvs  = await res.json();
+    filterConvs(document.getElementById('search-input').value);
+  }
+
+  // ── Search / filter ───────────────────────────────────────────────────────
+  function filterConvs(query) {
+    const q = query.trim().toLowerCase();
+    const filtered = q ? allConvs.filter(c => c.title.toLowerCase().includes(q)) : allConvs;
+    renderConvs(filtered);
+  }
+
+  // ── Context menu ──────────────────────────────────────────────────────────
+  function openCtxMenu(e, id, pinned) {
+    e.stopPropagation();
+    ctxTarget = id;
+    document.getElementById('ctx-pin').querySelector('span').textContent = pinned ? 'Unpin' : 'Pin';
+    ctxMenu.style.left = Math.min(e.clientX, window.innerWidth - 180) + 'px';
+    ctxMenu.style.top  = Math.min(e.clientY, window.innerHeight - 140) + 'px';
+    ctxMenu.classList.add('show');
+  }
+
+  document.addEventListener('click', () => ctxMenu.classList.remove('show'));
+  ctxMenu.addEventListener('click', e => e.stopPropagation());
+
+  document.getElementById('ctx-pin').onclick = async () => {
+    ctxMenu.classList.remove('show');
+    await fetch(`/conversations/${ctxTarget}/pin`, { method:'POST' });
+    await loadConvList();
+  };
+
+  document.getElementById('ctx-rename').onclick = () => {
+    ctxMenu.classList.remove('show');
+    const item = document.querySelector(`.conv-item[data-id="${ctxTarget}"]`);
+    if (!item) return;
+    const label = item.querySelector('.label');
+    const old   = label.textContent;
+    const inp   = document.createElement('input');
+    inp.className = 'rename-input';
+    inp.value = old;
+    label.replaceWith(inp);
+    inp.focus(); inp.select();
+
+    async function commit() {
+      const val = inp.value.trim() || old;
+      await fetch(`/conversations/${ctxTarget}/rename`, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ title: val })
+      });
+      await loadConvList();
+    }
+    inp.onblur  = commit;
+    inp.onkeydown = e => { if (e.key==='Enter') inp.blur(); if (e.key==='Escape') { inp.value=old; inp.blur(); } };
+  };
+
+  document.getElementById('ctx-delete').onclick = async () => {
+    ctxMenu.classList.remove('show');
+    if (!confirm('Delete this conversation?')) return;
+    await fetch(`/conversations/${ctxTarget}`, { method:'DELETE' });
+    if (ctxTarget === sessionId) startNewChat();
+    await loadConvList();
+  };
+
+  // ── Load a past conversation ──────────────────────────────────────────────
+  async function loadConversation(id) {
+    const res  = await fetch(`/conversations/${id}`);
+    const data = await res.json();
+    sessionId = data.session_id;
+    chatBox.innerHTML = '';
+    welcomeRemoved = true;
+    data.messages.forEach(m => appendMessage(m.role, m.content, false));
+    chatBox.scrollTop = chatBox.scrollHeight;
+    document.querySelectorAll('.conv-item').forEach(el =>
+      el.classList.toggle('active', el.dataset.id === id));
+  }
+
+  // ── New chat ──────────────────────────────────────────────────────────────
+  async function startNewChat() {
+    const res = await fetch('/conversations', { method:'POST' });
+    sessionId = (await res.json()).session_id;
+    chatBox.innerHTML = '';
+    welcomeRemoved = false;
+    chatBox.innerHTML = `
+      <div class="welcome" id="welcome-card">
+        <div style="margin-bottom:14px"><img src="{{ url_for('static', filename='logo.png') }}" style="max-height:80px;" alt="Logo"></div>
+        <h2>How can I help you today?</h2>
+        <p>Ask me any legal question. I'm trained on a comprehensive legal dataset and will give you concise, relevant answers.</p>
+        <div class="chips">
+          <div class="chip" onclick="quickAsk('What are my rights if I am arrested?')">Rights upon arrest</div>
+          <div class="chip" onclick="quickAsk('How do I file a complaint against police?')">File a police complaint</div>
+          <div class="chip" onclick="quickAsk('What is bail and how does it work?')">Bail explained</div>
+          <div class="chip" onclick="quickAsk('What is legal aid and who qualifies?')">Legal aid eligibility</div>
+        </div>
+      </div>`;
+    document.querySelectorAll('.conv-item').forEach(el => el.classList.remove('active'));
+  }
+
+  // ── Messages ──────────────────────────────────────────────────────────────
+  function removeWelcome() {
+    if (!welcomeRemoved) { document.getElementById('welcome-card')?.remove(); welcomeRemoved = true; }
+  }
+
+  function appendMessage(role, text, animate = true) {
+    removeWelcome();
+    const row    = document.createElement('div');
+    row.className = `msg-row ${role}`;
+    if (!animate) row.style.animation = 'none';
+
+    const avatar = document.createElement('div');
+    avatar.className = `avatar ${role}`;
+    avatar.innerHTML = role === 'user'
+      ? '🧑'
+      : `<img src="{{ url_for('static', filename='logo.png') }}" alt="Bot">`;
+
+    const bubble = document.createElement('div');
+    bubble.className = `bubble ${role}`;
+    bubble.innerHTML = role === 'bot' ? marked.parse(text) : escapeHtml(text);
+
+    row.appendChild(avatar); row.appendChild(bubble);
+    chatBox.appendChild(row);
+    chatBox.scrollTop = chatBox.scrollHeight;
+  }
+
+  function showTyping() {
+    removeWelcome();
+    const row = document.createElement('div');
+    row.className = 'msg-row bot'; row.id = 'typing-row';
+    const av = document.createElement('div'); av.className = 'avatar bot';
+    av.innerHTML = `<img src="{{ url_for('static', filename='logo.png') }}" alt="Bot">`;
+    const b = document.createElement('div'); b.className = 'bubble bot typing';
+    b.innerHTML = '<span></span><span></span><span></span>';
+    row.appendChild(av); row.appendChild(b);
+    chatBox.appendChild(row); chatBox.scrollTop = chatBox.scrollHeight;
+  }
+  function hideTyping() { document.getElementById('typing-row')?.remove(); }
+
+  // ── Send ──────────────────────────────────────────────────────────────────
+  async function sendMessage() {
+    const text = input.value.trim();
+    if (!text) return;
+    appendMessage('user', text);
+    input.value = ''; input.style.height = 'auto';
+    sendBtn.disabled = true; showTyping();
+    try {
+      const res  = await fetch('/chat', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ message: text, session_id: sessionId })
+      });
+      const data = await res.json();
+      if (data.session_id) sessionId = data.session_id;
+      hideTyping();
+      appendMessage('bot', data.answer || 'No answer returned.');
+      await loadConvList();
+    } catch {
+      hideTyping();
+      appendMessage('bot', '⚠️ Connection error. Please ensure the server is running.');
+    } finally {
+      sendBtn.disabled = false; input.focus();
+    }
+  }
+
+  function quickAsk(text) { input.value = text; sendMessage(); }
+
+  input.addEventListener('input', () => {
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+  });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  });
+
+  loadConvList();
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+# Environment variables (contains API keys!)
+.env
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Egg info
+*.egg-info/
+
+# Large data files (optional - if you don't want to upload them)
+# data/
+
+# Virtual environment
+venv/
+env/

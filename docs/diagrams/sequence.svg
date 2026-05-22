@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700">
+  <style>
+    .title { font: bold 18px Arial; }
+    .actor { font: 14px Arial; fill: #1a202c; }
+    .lifeline { stroke: #4a5568; stroke-dasharray:4 4; }
+    .arrow { stroke: #2b6cb0; stroke-width:1.5; marker-end:url(#arrow); }
+    .box { fill:#ffffff; stroke:#2b6cb0; stroke-width:1.2; }
+  </style>
+  <rect x="20" y="20" width="1160" height="50" rx="6" class="box"/>
+  <text x="40" y="52" class="title">Sequence Diagram: User Query -> Response Flow</text>
+
+  <!-- Actors -->
+  <text x="80" y="110" class="actor">User</text>
+  <text x="360" y="110" class="actor">Frontend</text>
+  <text x="700" y="110" class="actor">Flask Backend</text>
+  <text x="980" y="110" class="actor">Data / Vector Store</text>
+
+  <!-- Lifelines -->
+  <line x1="100" y1="130" x2="100" y2="580" class="lifeline"/>
+  <line x1="380" y1="130" x2="380" y2="580" class="lifeline"/>
+  <line x1="740" y1="130" x2="740" y2="580" class="lifeline"/>
+  <line x1="1000" y1="130" x2="1000" y2="580" class="lifeline"/>
+
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L6,3 L0,6 L2,3 z" fill="#2b6cb0" />
+    </marker>
+  </defs>
+
+  <!-- Messages -->
+  <line x1="100" y1="170" x2="380" y2="170" class="arrow" />
+  <text x="200" y="160" class="small">1. Enter Query / Send</text>
+
+  <line x1="380" y1="210" x2="740" y2="210" class="arrow" />
+  <text x="520" y="200" class="small">2. POST /api/ask (query)</text>
+
+  <line x1="740" y1="250" x2="1000" y2="250" class="arrow" />
+  <text x="820" y="240" class="small">3. Transform & Compute Similarity</text>
+
+  <line x1="1000" y1="290" x2="740" y2="290" class="arrow" />
+  <text x="820" y="280" class="small">4. Return Top Matches (vectors)</text>
+
+  <line x1="740" y1="330" x2="380" y2="330" class="arrow" />
+  <text x="520" y="320" class="small">5. Format Response (confidence, follow-ups)</text>
+
+  <line x1="380" y1="370" x2="100" y2="370" class="arrow" />
+  <text x="200" y="360" class="small">6. Render Response to User</text>
+
+  <text x="80" y="620" class="small">Notes: If confidence &lt; threshold, backend triggers fallback/clarification or suggests expert referral.</text>
+</svg>
